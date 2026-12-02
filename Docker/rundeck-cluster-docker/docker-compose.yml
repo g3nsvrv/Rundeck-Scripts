@@ -9,8 +9,8 @@ networks:
     driver: bridge
 
 services:
-  rundeck_01:
-    hostname: ${RD_UUID_01}
+  node_01:
+    hostname: node_01
     build:
       context: ${RD_CONTEXT}
       args:
@@ -24,14 +24,15 @@ services:
       - internal
     depends_on:
       - database
-    expose:
-      - ${RD_PORT_01}
+    ports:
+      - ${RD_PORT_01}:${RD_PORT_01}
     env_file:
       - rundeck/environment.properties
     environment:
       RUNDECK_SERVER_UUID: ${RD_UUID_01}
-  rundeck_02:
-    hostname: ${RD_UUID_02}
+      SERVER_SERVLET_SESSION_COOKIE_NAME: ${RD_UUID_01}
+  node_02:
+    hostname: node_02
     build:
       context: ${RD_CONTEXT}
       args:
@@ -45,13 +46,14 @@ services:
       - internal
     depends_on:
       - database
-      - rundeck_01
-    expose:
-      - ${RD_PORT_02}
+      - node_01
+    ports:
+      - ${RD_PORT_02}:${RD_PORT_02}
     env_file:
       - rundeck/environment.properties
     environment:
       RUNDECK_SERVER_UUID: ${RD_UUID_02}
+      SERVER_SERVLET_SESSION_COOKIE_NAME: ${RD_UUID_02}
   database:
     hostname: database
     image: ${DB_IMAGE}
@@ -79,7 +81,7 @@ services:
     volumes:
       - minio-data:/data
     depends_on:
-      - rundeck
+      - nginx
     ports:
       - ${MINIO_PORT}:${MINIO_PORT}
       - ${MINIO_CONSOLE_PORT}:${MINIO_CONSOLE_PORT}
@@ -95,7 +97,7 @@ services:
     depends_on:
       - minio
     entrypoint: ["/bin/bash", "-c", "mc alias set minio ${RD_STORAGE_ENDPOINT}:${MINIO_PORT} ${MINIO_USER} ${MINIO_PASS} --api s3v4; mc mb --ignore-existing minio/${RD_STORAGE_BUCKET}; mc anonymous set public minio/${RD_STORAGE_BUCKET}; curl -s -D - ${RD_STORAGE_ENDPOINT} | grep X-Amz-Bucket-Region | sed 's/X-Amz-Bucket-Region/Region/g'"]
-  rundeck:
+  nginx:
     hostname: rundeck
     build:
       context: ${NGINX_CONTEXT}
@@ -112,10 +114,10 @@ services:
       NGINX_HOSTNAME: ${RD_URL}
       NGINX_PORT: ${NGINX_PORT}
     depends_on:
-      - rundeck_01
-      - rundeck_02
-  node_01:
-    hostname: node_01
+      - node_01
+      - node_02
+  target_01:
+    hostname: target_01
     build:
       context: ${NODE_CONTEXT}
       args:
@@ -135,4 +137,4 @@ services:
     networks:
       - internal
     depends_on:
-      - rundeck
+      - nginx
