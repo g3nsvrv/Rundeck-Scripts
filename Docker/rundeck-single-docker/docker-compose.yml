@@ -1,4 +1,4 @@
-version: '3'
+name: rundeck-single
 
 volumes:
   db-data:
@@ -14,7 +14,8 @@ services:
       resources:
         limits:
           memory: ${RD_MEM}
-    platform: linux/amd64
+    depends_on:
+      - database
     links:
       - database
     ports:
