@@ -1,3 +1,5 @@
+name: rundeck-cluster
+
 volumes:
   minio-data:
   db-data:
@@ -18,9 +20,10 @@ services:
       resources:
         limits:
           memory: ${RD_MEM}
-    platform: linux/amd64
     networks:
       - internal
+    depends_on:
+      - database
     expose:
       - ${RD_PORT_01}
     env_file:
@@ -38,9 +41,11 @@ services:
       resources:
         limits:
           memory: ${RD_MEM}
-    platform: linux/amd64
     networks:
       - internal
+    depends_on:
+      - database
+      - rundeck_01
     expose:
       - ${RD_PORT_02}
     env_file:
@@ -73,6 +78,8 @@ services:
       - internal
     volumes:
       - minio-data:/data
+    depends_on:
+      - rundeck
     ports:
       - ${MINIO_PORT}:${MINIO_PORT}
       - ${MINIO_CONSOLE_PORT}:${MINIO_CONSOLE_PORT}
@@ -80,21 +87,15 @@ services:
       MINIO_ROOT_USER: ${MINIO_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_PASS}
       MINIO_REGION_NAME: ${RD_STORAGE_REGION}
-    command: server /data --console-address ":${MINIO_CONSOLE_PORT}"
+    command: ["server", "/data", "--console-address", ":${MINIO_CONSOLE_PORT}"]
   mc:
     image: ${MC_IMAGE}
     networks:
       - internal
     depends_on:
       - minio
-    entrypoint: >
-      /bin/bash -c "
-      mc alias set minio ${RD_STORAGE_ENDPOINT}:${MINIO_PORT} ${MINIO_USER} ${MINIO_PASS} --api s3v4;
-      mc mb --ignore-existing minio/${RD_STORAGE_BUCKET};
-      mc anonymous set public minio/${RD_STORAGE_BUCKET};
-      curl -s -D - ${RD_STORAGE_ENDPOINT} | grep  X-Amz-Bucket-Region | sed 's/X-Amz-Bucket-Region/Region/g'
-      "
-  nginx:
+    entrypoint: ["/bin/bash", "-c", "mc alias set minio ${RD_STORAGE_ENDPOINT}:${MINIO_PORT} ${MINIO_USER} ${MINIO_PASS} --api s3v4; mc mb --ignore-existing minio/${RD_STORAGE_BUCKET}; mc anonymous set public minio/${RD_STORAGE_BUCKET}; curl -s -D - ${RD_STORAGE_ENDPOINT} | grep X-Amz-Bucket-Region | sed 's/X-Amz-Bucket-Region/Region/g'"]
+  rundeck:
     hostname: rundeck
     build:
       context: ${NGINX_CONTEXT}
@@ -131,6 +132,7 @@ services:
       args:
         IMAGE: ${RUNNER_IMAGE}
         RD_URL: ${RD_URL}
-    platform: linux/amd64
     networks:
       - internal
+    depends_on:
+      - rundeck
